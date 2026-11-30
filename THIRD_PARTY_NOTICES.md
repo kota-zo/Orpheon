@@ -39,6 +39,34 @@ GPL-3.0-or-later, and say so in their header:
   helpers and constants) and `sharedUi/src/androidMain/.../ui/player/PlayerPlatformUi.android.kt`
 - `SweptLyricModel.kt`, from `shared/.../data/lyrics/LyricLine.kt` (word timing, lift and glow)
 
+Ported later, from BitChord at commit `a085ac6f` (BitChord 1.10.1), and under the same licence:
+
+- `look/ContinuousCornerShape.kt`, from `app/.../ui/components/ContinuousCornerShape.kt` — Apple's
+  continuous corner (the squircle) and `continuous()`, which `Immersive.CoverSmall`, `CoverMedium`,
+  `CoverLarge`, `Card`, `Button`, `ImmersiveSheetShape` and `ImmersiveDialogShape` are now cut with
+- `look/SquirclePillShape.kt`, from `sharedUi/.../ui/components/SquirclePillShape.kt` — the
+  superellipse capsule `SquirclePillShape` and `SQUIRCLE_PILL_EXPONENT`
+- `ui/immersive/components/ImmersiveIosSwitch.kt`, from `app/.../ui/components/IosSwitch.kt` — the
+  iOS 26 switch, which `ImmersiveSwitch` and the read-out rows of the Immersive settings now draw
+- `ui/components/PlaylistFilter.kt`, from `app/.../ui/components/PlaylistFilter.kt` — accent-folding,
+  any-order playlist search, now used by `AddToPlaylistSheet` and `QueuePlaylistPicker`
+- `ui/components/QueuePlaylistPicker.kt`, from `app/.../ui/components/QueuePlaylistPicker.kt` — adds
+  the whole queue to a playlist; BitChord's frozen-selection transaction is kept, its device-playlist
+  branch is not ported. Reached from the queue sheet and the Immersive queue panel
+- `ui/components/SongInfoDialog.kt`, from `app/.../ui/components/SongInfoDialog.kt` — the song info
+  card (album, release date, label, credits; BitChord's views/likes/comments rows are dropped, Spotify
+  publishes no counts). Its rule and action rows follow BitChord's `UpdateAvailableDialog.kt`.
+  Reached from both song-options sheets
+- `ui/immersive/player/PlayerSkipMotion.kt`, from `sharedUi/.../ui/player/PlayerSkipMotion.kt` —
+  the skip conveyor (the leading triangle contracts, the trailing one slides into its place, a new
+  one grows behind) and the translucent press disc, on the Immersive transport's previous/next
+  glyphs. The two triangles are read from Material Icons' `FastForward`/`FastRewind` vectors rather
+  than BitChord's Compose Resources drawables, and BitChord's sharedUi foreground flag is replaced
+  by the activity lifecycle
+- `ui/components/IosMenu.kt`, from `app/.../ui/components/IosMenu.kt` — the iOS-style popover menu
+  (frosted panel, rows, quick actions), grown from its anchor; frost is drawn from Orpheon's own
+  haze rather than BitChord's backdrop. Now the sort menu of the Immersive playlist/album pages
+
 The Immersive UI in `base/app/src/main/java/com/music/spotui/ui/immersive/` (player, lyrics, queue,
 tab bar, top bars, sheets, motion, components, Home, Search, Library, Category, album/playlist, artist, profile, podcast and download pages) is
 adapted from these BitChord files, each named in the header of the Myspoti file that carries it:
