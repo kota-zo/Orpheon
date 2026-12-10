@@ -8,6 +8,7 @@ import app.myspoti.api.ArtistRef
 import app.myspoti.api.Page
 import app.myspoti.api.Track
 import java.io.IOException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -160,6 +161,25 @@ class CatalogTest {
     @Test fun aProviderDownLeavesTheOthersAnswer() = runBlocking {
         val chain = ProviderChain(listOf(FakeProvider("a", down = true), FakeProvider("b", listOf(Hit(track("b:track:1", "Song", "Band"))))))
         assertEquals(1, chain.tracks("q").items.size)
+    }
+
+    @Test fun anEmptyAnswerDoesNotCutOffTheProvidersAfterIt() = runBlocking {
+        // A provider can answer successfully with nothing in it (reported: Deezer from India
+        // answers a count and no items). That must not lead the search and cut the rest off
+        // after the grace period, as the first slow provider with songs arrives too late for it.
+        val slow = object : FakeProvider("b", listOf(Hit(track("b:track:1", "Song", "Band")))) {
+            override suspend fun searchTracks(query: String, offset: Int, limit: Int): Page<Hit> {
+                delay(400)
+                return super.searchTracks(query, offset, limit)
+            }
+        }
+        val chain = ProviderChain(listOf(FakeProvider("a"), slow), graceMs = 100)
+        assertEquals(listOf("b:track:1"), chain.tracks("q").items.map { it.uri })
+    }
+
+    @Test fun allProvidersAnsweringEmptyIsAnEmptySearchNotAnError() = runBlocking {
+        val chain = ProviderChain(listOf(FakeProvider("a"), FakeProvider("b")))
+        assertTrue(chain.tracks("q").items.isEmpty())
     }
 
     @Test fun allProvidersDownIsAnError() = runBlocking {

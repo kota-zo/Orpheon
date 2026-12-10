@@ -72,13 +72,15 @@ class ProviderChain(
 
     /**
      * The available providers' answers, in order; what failed is left out, unless nothing answered.
-     * All are asked at once. For a search ([quick]) the first of the order to answer leads: the
-     * others get [graceMs] more, then what they would have added is left out of this answer. Waiting for every one
-     * showed a search only when the slowest provider had answered (up to its time limit, 8 s)
-     * while the account's own answer was there in half a second (reported: search slow to load).
+     * All are asked at once. For a search ([quick]) the first of the order to answer with something
+     * ([leads]) leads: the others get [graceMs] more, then what they would have added is left out of
+     * this answer. Waiting for every one showed a search only when the slowest provider had answered
+     * (up to its time limit, 8 s) while the account's own answer was there in half a second (reported:
+     * search slow to load). An answer with nothing in it does not lead, or it cuts the providers after
+     * it off (reported: a provider answering a count and no items).
      */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private suspend fun <T> fromAll(quick: Boolean = false, call: suspend (MetadataProvider) -> T): List<T> = coroutineScope {
+    private suspend fun <T> fromAll(quick: Boolean = false, leads: (T) -> Boolean = { true }, call: suspend (MetadataProvider) -> T): List<T> = coroutineScope {
         val asked = available()
         val failures = arrayOfNulls<Throwable>(asked.size)
         val answers = asked.mapIndexed { i, p ->
@@ -94,11 +96,16 @@ class ProviderChain(
                 }
             }
         }
-        // A search ([quick]) shows on the first answer of the order; a look-up of one song across
-        // the providers (an ISRC, a match) waits for every one, as its answer may be the slow one's.
+        // A search ([quick]) shows on the first answer of the order that has something in it; a
+        // look-up of one song across the providers (an ISRC, a match) waits for every one, as its
+        // answer may be the slow one's.
         if (quick) {
             var lead = 0
-            while (lead < answers.size && answers[lead].await() == null) lead++
+            while (lead < answers.size) {
+                val answer = answers[lead].await()
+                if (answer != null && leads(answer)) break
+                lead++
+            }
             if (lead < answers.size) withTimeoutOrNull(graceMs) { answers.awaitAll() }
         } else answers.awaitAll()
         val got = answers.mapNotNull { a -> if (a.isCompleted) a.getCompleted() else { a.cancel(); null } }
@@ -115,7 +122,7 @@ class ProviderChain(
 
     /** Tracks with their ISRCs, the same recording once. */
     suspend fun searchHits(query: String, offset: Int = 0, limit: Int = 30): Page<Hit> =
-        merged(fromAll(quick = true) { it.searchTracks(query, offset, limit) }, offset, limit, Match::same)
+        merged(fromAll(quick = true, leads = { it.items.isNotEmpty() }) { it.searchTracks(query, offset, limit) }, offset, limit, Match::same)
 
     /**
      * The recording described, on whichever provider knows it best. Its ISRC decides when there is one, then a
@@ -214,10 +221,10 @@ class ProviderChain(
     }
 
     override suspend fun artists(query: String, offset: Int, limit: Int): Page<Artist> =
-        merged(fromAll(quick = true) { it.searchArtists(query, offset, limit) }, offset, limit) { a, b -> Match.name(a.name) == Match.name(b.name) }
+        merged(fromAll(quick = true, leads = { it.items.isNotEmpty() }) { it.searchArtists(query, offset, limit) }, offset, limit) { a, b -> Match.name(a.name) == Match.name(b.name) }
 
     override suspend fun albums(query: String, offset: Int, limit: Int): Page<Album> =
-        merged(fromAll(quick = true) { it.searchAlbums(query, offset, limit) }, offset, limit) { a, b ->
+        merged(fromAll(quick = true, leads = { it.items.isNotEmpty() }) { it.searchAlbums(query, offset, limit) }, offset, limit) { a, b ->
             Match.title(a.name) == Match.title(b.name) && Match.name(a.artists.firstOrNull()?.name.orEmpty()) == Match.name(b.artists.firstOrNull()?.name.orEmpty())
         }
 
